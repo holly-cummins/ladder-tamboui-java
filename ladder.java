@@ -5,6 +5,21 @@
 //DEPS dev.tamboui:tamboui-tui:0.7.0
 //RUNTIME_OPTIONS --enable-native-access=ALL-UNNAMED
 //DEPS dev.tamboui:tamboui-panama-backend:0.7.0
-//SOURCES src/main/java/dev/holly/ladder/*.java
-//FILES levels/=src/main/resources/levels/*
+// SOURCES and FILES are listed one by one: JBang cannot expand globs when run from a URL.
+// Add new classes and levels here too.
+//SOURCES src/main/java/dev/holly/ladder/AsciiTheme.java
+//SOURCES src/main/java/dev/holly/ladder/AttractMode.java
+//SOURCES src/main/java/dev/holly/ladder/Autopilot.java
+//SOURCES src/main/java/dev/holly/ladder/Banner.java
+//SOURCES src/main/java/dev/holly/ladder/Game.java
+//SOURCES src/main/java/dev/holly/ladder/Level.java
+//SOURCES src/main/java/dev/holly/ladder/Main.java
+//SOURCES src/main/java/dev/holly/ladder/ModernTheme.java
+//SOURCES src/main/java/dev/holly/ladder/Renderer.java
+//SOURCES src/main/java/dev/holly/ladder/Theme.java
+//SOURCES src/main/java/dev/holly/ladder/Tile.java
+//FILES levels/index.txt=src/main/resources/levels/index.txt
+//FILES levels/01.txt=src/main/resources/levels/01.txt
+//FILES levels/02.txt=src/main/resources/levels/02.txt
+//FILES levels/03.txt=src/main/resources/levels/03.txt
 //MAIN dev.holly.ladder.Main
