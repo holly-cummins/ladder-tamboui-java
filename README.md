@@ -7,7 +7,7 @@ Reach the treasure before time runs out, jumping the rolling boulders and grabbi
 | --- | --- |
 | ![The self-playing demo in the modern style](docs/ladder-modern.gif) | ![The self-playing demo in the green-screen ASCII style](docs/ladder-ascii.gif) |
 
-These are the game's own attract mode, recorded with TamboUI's built-in asciinema recorder; `docs/record.sh` makes them again.
+These are the game's own attract mode, recorded with TamboUI's built-in asciinema recorder.
 
 ## Build and run
 
