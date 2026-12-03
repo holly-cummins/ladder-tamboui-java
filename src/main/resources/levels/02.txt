@@ -1,7 +1,7 @@
 name: Double Shot
 time: 90
 boulders: 4
-spawn: 50
+spawn: 70
 ---
 
 
