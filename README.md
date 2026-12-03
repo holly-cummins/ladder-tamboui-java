@@ -60,7 +60,7 @@ Boulders are grey `●`, ladders `╫`, pipes `┃`, spikes `▲`, trampolines `
 The main treasure is a glinting gold crown `♛`.
 Treasure sparkles as you grab it, stars burst as they swallow boulders, and each level wipes in from the top.
 
-The terminal must be at least 82x24.
+The terminal must be at least 80x24.
 
 You start with 4 lads (lives).
 
@@ -96,7 +96,7 @@ The route comes from the same search the tests use to prove every level can be f
 ## Levels
 
 Levels are plain text files in `src/main/resources/levels/`, listed in order in `index.txt`.
-Each is 80x20 below a short header:
+Each is 78x20 below a short header:
 
 ```
 name: Morning Cup

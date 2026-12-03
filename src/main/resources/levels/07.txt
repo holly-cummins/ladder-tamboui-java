@@ -1,4 +1,4 @@
-name: VERTIGO
+name: JITTERS
 sign: vertical
 time: 70
 boulders: 3
