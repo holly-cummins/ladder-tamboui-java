@@ -1,6 +1,7 @@
 package dev.holly.ladder;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import dev.tamboui.layout.Constraint;
@@ -24,6 +25,20 @@ public final class Renderer {
     static final String PROJECT_URL = "https://github.com/holly-cummins/ladder-tamboui-java";
     static final String TAMBOUI_URL = "https://tamboui.dev";
     private static final String START_TEXT = "Press space to start";
+
+    /** The key to the map on the title screen is laid out in this many columns, to leave room for the title. */
+    private static final int LEGEND_COLUMNS = 3;
+    /** A banner is its text plus a border and a space either side of it. */
+    private static final int BANNER_PADDING = 6;
+    private static final int BANNER_HEIGHT = 3;
+    /** The end screens put their first line this many rows above the middle of the field. */
+    private static final int END_TEXT_RISE = 3;
+    private static final int HOW_TO_PLAY_TOP_MARGIN = 2;
+    /** How long a star's burst takes to spread by a cell, and a sparkle to rise by one. */
+    private static final int SWALLOW_TICKS_PER_CELL = 3;
+    private static final int SPARKLE_TICKS_PER_ROW = 4;
+    /** Where a swallowed boulder's burst flies, as (dx, dy) multipliers of how far it has spread. */
+    private static final int[][] BURST_DIRECTIONS = {{-1, 0}, {1, 0}, {-1, -1}, {1, -1}, {0, -1}};
 
     private Theme theme;
 
@@ -164,8 +179,8 @@ public final class Renderer {
     }
 
     private void drawBanner(Frame frame, Rect field, String text) {
-        int w = text.length() + 6;
-        Rect r = centre(field, w, 3);
+        int w = text.length() + BANNER_PADDING;
+        Rect r = centre(field, w, BANNER_HEIGHT);
         frame.renderWidget(Paragraph.builder()
                 .text(Text.from(Line.from(Span.styled(text, theme.value()))))
                 .centered()
@@ -195,7 +210,7 @@ public final class Renderer {
      */
     Text endText(Game game) {
         List<Line> lines = new ArrayList<>();
-        for (int i = 0; i < FIELD_H / 2 - 3; i++) {
+        for (int i = 0; i < FIELD_H / 2 - END_TEXT_RISE; i++) {
             lines.add(Line.empty());
         }
         if (game.state() == Game.State.THE_END) {
@@ -214,7 +229,7 @@ public final class Renderer {
     /** Shown once, between the title and the first game: one press of a key is all it takes. */
     Text howToPlayText() {
         List<Line> lines = new ArrayList<>();
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < HOW_TO_PLAY_TOP_MARGIN; i++) {
             lines.add(Line.empty());
         }
         lines.add(Line.styled("  HOW TO PLAY", theme.value()));
@@ -255,7 +270,7 @@ public final class Renderer {
     /** The key to the map, in three columns so the big title fits. */
     private List<Line> legend() {
         List<Theme.LegendEntry> entries = theme.legend();
-        int columns = 3;
+        int columns = LEGEND_COLUMNS;
         int rows = (entries.size() + columns - 1) / columns;
         int[] widths = new int[columns];
         for (int i = 0; i < entries.size(); i++) {
@@ -321,24 +336,24 @@ public final class Renderer {
     private void drawEffects(Game game, Theme.Cell[] cells, int y) {
         for (Game.Effect e : game.effects()) {
             int age = (int) (game.ticks() - e.start());
-            List<int[]> points = new ArrayList<>();
+            List<Point> points = new ArrayList<>();
             switch (e.kind()) {
                 case SWALLOW -> {
-                    int r = 1 + age / 3;
-                    for (int[] d : new int[][] {{-1, 0}, {1, 0}, {-1, -1}, {1, -1}, {0, -1}}) {
-                        points.add(new int[] {e.x() + d[0] * r, e.y() + d[1] * Math.max(1, r / 2)});
+                    int r = 1 + age / SWALLOW_TICKS_PER_CELL;
+                    for (int[] d : BURST_DIRECTIONS) {
+                        points.add(new Point(e.x() + d[0] * r, e.y() + d[1] * Math.max(1, r / 2)));
                     }
                 }
                 case SPARKLE -> {
-                    int rise = age / 4;
-                    points.add(new int[] {e.x() - 1, e.y() - 1 - rise});
-                    points.add(new int[] {e.x() + 1, e.y() - 1 - rise});
-                    points.add(new int[] {e.x(), e.y() - 2 - rise});
+                    int rise = age / SPARKLE_TICKS_PER_ROW;
+                    points.add(new Point(e.x() - 1, e.y() - 1 - rise));
+                    points.add(new Point(e.x() + 1, e.y() - 1 - rise));
+                    points.add(new Point(e.x(), e.y() - 2 - rise));
                 }
             }
-            for (int[] p : points) {
-                if (p[1] == y && p[0] >= 0 && p[0] < Level.WIDTH && game.tile(p[0], p[1]) == Tile.EMPTY) {
-                    cells[p[0]] = theme.particle(e.kind(), age);
+            for (Point p : points) {
+                if (p.y() == y && p.x() >= 0 && p.x() < Level.WIDTH && game.tile(p.x(), p.y()) == Tile.EMPTY) {
+                    cells[p.x()] = theme.particle(e.kind(), age);
                 }
             }
         }
@@ -352,33 +367,34 @@ public final class Renderer {
         }
         int revealed = (int) ((age + 1) * Level.HEIGHT / Game.WIPE_TICKS);
         if (y >= revealed) {
-            java.util.Arrays.fill(cells, theme.curtain());
+            Arrays.fill(cells, theme.curtain());
         }
     }
 
     /** Overlays the level-name sign and the chains it hangs from, if the level has one. */
     private void drawSign(Game game, Theme.Cell[] cells, int y) {
         Level level = game.level();
-        if (!level.hasSign()) {
+        Level.Sign sign = level.sign();
+        if (!sign.exists()) {
             return;
         }
-        if (level.signVertical()) {
+        if (sign.vertical()) {
             drawVerticalSign(game, cells, y);
             return;
         }
-        if (y > level.signY()) {
+        if (y > sign.y()) {
             return;
         }
-        Theme.Cell[] sign = theme.sign(level.name());
-        if (y == level.signY()) {
-            for (int i = 0; i < sign.length && level.signX() + i < Level.WIDTH; i++) {
-                cells[level.signX() + i] = sign[i];
+        Theme.Cell[] face = theme.sign(level.name());
+        if (y == sign.y()) {
+            for (int i = 0; i < face.length && sign.x() + i < Level.WIDTH; i++) {
+                cells[sign.x() + i] = face[i];
             }
             return;
         }
         // Above the sign: chains run up from both ends until they meet something to hang from.
-        for (int x : new int[] {level.signX() + 1, level.signX() + sign.length - 2}) {
-            if (x < Level.WIDTH && chainReaches(game, x, y, level.signY())) {
+        for (int x : new int[] {sign.x() + 1, sign.x() + face.length - 2}) {
+            if (x < Level.WIDTH && chainReaches(game, x, y, sign.y())) {
                 cells[x] = theme.chain();
             }
         }
@@ -386,14 +402,13 @@ public final class Renderer {
 
     /** A name stacked one letter per row, hanging from a single chain above its first letter. */
     private void drawVerticalSign(Game game, Theme.Cell[] cells, int y) {
-        Level level = game.level();
-        String name = level.name();
-        int x = level.signX();
-        int row = y - level.signY();
-        if (row >= 0 && row < name.length()) {
-            cells[x] = theme.signLetter(name.charAt(row));
-        } else if (row < 0 && chainReaches(game, x, y, level.signY())) {
-            cells[x] = theme.chain();
+        Level.Sign sign = game.level().sign();
+        Theme.Cell[] letters = theme.verticalSign(game.level().name());
+        int row = y - sign.y();
+        if (row >= 0 && row < letters.length) {
+            cells[sign.x()] = letters[row];
+        } else if (row < 0 && chainReaches(game, sign.x(), y, sign.y())) {
+            cells[sign.x()] = theme.chain();
         }
     }
 

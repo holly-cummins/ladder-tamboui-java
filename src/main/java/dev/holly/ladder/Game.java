@@ -19,6 +19,10 @@ public final class Game {
     static final int PLAYER_PERIOD = 2;          // player moves every N ticks
     static final int STARTING_LIVES = 4;
     static final int[] JUMP_ARC = {-1, -1, 0, 1, 1};
+    /** Where in {@link #JUMP_ARC} a lad who bumps his head restarts: the arc's top, from which it only falls. */
+    private static final int HEAD_BUMP_STEP = 2;
+    /** Boulders move once every this many game ticks, a little slower than the lad. */
+    static final int BOULDER_PERIOD = 3;
     static final int TREASURE_POINTS = 100;
     static final int EFFECT_TICKS = 10;   // how long a burst or sparkle lasts
     static final int WIPE_TICKS = 12;     // how long a new level takes to appear
@@ -30,8 +34,6 @@ public final class Game {
     public record Effect(EffectKind kind, int x, int y, long start) {}
 
     private final List<Effect> effects = new ArrayList<>();
-    /** Single-pass floor cells that have gone, as {x, y}; they come back when the lad does. */
-    private final List<int[]> crumbled = new ArrayList<>();
     private long levelStartTick;
     static final int TIME_BONUS_PER_SECOND = 10;
 
@@ -45,7 +47,7 @@ public final class Game {
     private int levelIndex;
     private int loop;                // how many times every level has been completed
     private Level level;
-    private Tile[][] tiles;
+    private World world;
     private final Player player = new Player();
     private final List<Boulder> boulders = new ArrayList<>();
 
@@ -185,21 +187,17 @@ public final class Game {
     void startLevel(int index) {
         levelIndex = index;
         level = levels.get(index);
-        tiles = level.copyTiles();
-        crumbled.clear();
+        world = new World(level);
         effects.clear();
         levelStartTick = ticks;
         respawn();
     }
 
     private void respawn() {
-        for (int[] c : crumbled) {
-            tiles[c[1]][c[0]] = Tile.CRUMBLE;
-        }
-        crumbled.clear();
-        player.reset(level.startX(), level.startY());
+        world.restoreCrumbled();
+        player.reset(level.start());
         boulders.clear();
-        timeLeftTicks = level.timeLimit() * TICKS_PER_SECOND;
+        timeLeftTicks = level.rules().timeLimit() * TICKS_PER_SECOND;
         nextSpawnTick = 0;
         stateTicks = 0;
         state = State.PLAYING;
@@ -260,31 +258,28 @@ public final class Game {
                 return;
             }
         }
-        if (stateTicks % boulderPeriod() == 0) {
+        if (stateTicks % BOULDER_PERIOD == 0) {
             stepBoulders();
             hitByBoulder();
         }
     }
 
-    int boulderPeriod() {
-        return Math.max(1, 3 - loop);
-    }
-
     private void spawnBoulders() {
-        if (stateTicks < nextSpawnTick || boulders.size() >= level.maxBoulders() || level.dispensers().isEmpty()) {
+        Level.Rules rules = level.rules();
+        if (stateTicks < nextSpawnTick || boulders.size() >= rules.maxBoulders() || level.dispensers().isEmpty()) {
             return;
         }
-        int[] dispenser = level.dispensers().get(random.nextInt(level.dispensers().size()));
-        boulders.add(new Boulder(dispenser[0], dispenser[1], launchDirection(dispenser[0], dispenser[1])));
-        int interval = level.spawnInterval();
+        Point dispenser = level.dispensers().get(random.nextInt(level.dispensers().size()));
+        boulders.add(new Boulder(dispenser.x(), dispenser.y(), launchDirection(dispenser.x(), dispenser.y())));
+        // The next one comes between half and one and a half spawn intervals later.
+        int interval = rules.spawnInterval();
         nextSpawnTick = stateTicks + interval / 2 + random.nextInt(Math.max(1, interval));
     }
 
     /** A single-pass floor goes the moment the lad is no longer standing where he stood on it. */
     private void crumbleBehind(int x, int y) {
-        if ((player.x != x || player.y != y) && tileAt(x, y + 1) == Tile.CRUMBLE) {
-            tiles[y + 1][x] = Tile.EMPTY;
-            crumbled.add(new int[] {x, y + 1});
+        if ((player.x != x || player.y != y) && world.tileAt(x, y + 1) == Tile.CRUMBLE) {
+            world.crumble(x, y + 1);
         }
     }
 
@@ -297,7 +292,7 @@ public final class Game {
             return;
         }
 
-        boolean supported = isSupported(p.x, p.y);
+        boolean supported = world.isSupported(p.x, p.y);
         if (!supported && p.climbing == 0) {
             if (!grabLadderInMidAir()) {
                 p.y++; // fall
@@ -318,11 +313,11 @@ public final class Game {
         }
 
         // Grab a ladder if one was requested and is here.
-        if (p.wantVert == -1 && isLadder(p.x, p.y) && isLadder(p.x, p.y - 1)) {
+        if (p.wantVert == -1 && world.isLadder(p.x, p.y) && world.isLadder(p.x, p.y - 1)) {
             p.climbing = -1;
             p.wantVert = 0;
             p.dir = 0;
-        } else if (p.wantVert == 1 && isLadder(p.x, p.y + 1)) {
+        } else if (p.wantVert == 1 && world.isLadder(p.x, p.y + 1)) {
             p.climbing = 1;
             p.wantVert = 0;
             p.dir = 0;
@@ -330,17 +325,17 @@ public final class Game {
 
         if (p.climbing != 0) {
             // Step off sideways once there is floor to step onto.
-            if (p.dir != 0 && canEnter(p.x + p.dir, p.y) && isSupported(p.x + p.dir, p.y)) {
+            if (p.dir != 0 && world.canEnter(p.x + p.dir, p.y) && world.isSupported(p.x + p.dir, p.y)) {
                 p.climbing = 0;
                 p.x += p.dir;
                 return;
             }
             int ny = p.y + p.climbing;
-            boolean canClimb = p.climbing < 0 ? isLadder(p.x, ny) : isLadder(p.x, p.y + 1);
+            boolean canClimb = p.climbing < 0 ? world.isLadder(p.x, ny) : world.isLadder(p.x, p.y + 1);
             if (canClimb) {
                 p.y = ny;
             }
-            boolean more = p.climbing < 0 ? isLadder(p.x, p.y - 1) : isLadder(p.x, p.y + 1);
+            boolean more = p.climbing < 0 ? world.isLadder(p.x, p.y - 1) : world.isLadder(p.x, p.y + 1);
             if (!more) {
                 if (finite && p.climbing < 0) {
                     highScore = Math.max(highScore, score);
@@ -353,7 +348,7 @@ public final class Game {
         }
 
         if (p.dir != 0) {
-            if (canEnter(p.x + p.dir, p.y)) {
+            if (world.canEnter(p.x + p.dir, p.y)) {
                 p.x += p.dir;
             } else {
                 p.dir = 0;
@@ -368,7 +363,7 @@ public final class Game {
      */
     private boolean grabLadderInMidAir() {
         Player p = player;
-        if (p.wantVert == 0 || !isLadder(p.x, p.y)) {
+        if (p.wantVert == 0 || !world.isLadder(p.x, p.y)) {
             return false;
         }
         p.jumpStep = -1;
@@ -383,20 +378,20 @@ public final class Game {
         Player p = player;
         int dy = JUMP_ARC[p.jumpStep];
         if (p.jumpDir != 0) {
-            if (canEnter(p.x + p.jumpDir, p.y)) {
+            if (world.canEnter(p.x + p.jumpDir, p.y)) {
                 p.x += p.jumpDir;
             } else {
                 p.jumpDir = 0;
             }
         }
         if (dy < 0) {
-            if (canEnter(p.x, p.y - 1)) {
+            if (world.canEnter(p.x, p.y - 1)) {
                 p.y--;
             } else {
-                p.jumpStep = 2; // bumped head: start coming down
+                p.jumpStep = HEAD_BUMP_STEP; // bumped head: start coming down
             }
         } else if (dy > 0) {
-            if (isSupported(p.x, p.y)) {
+            if (world.isSupported(p.x, p.y)) {
                 p.jumpStep = -1; // landed early
                 return;
             }
@@ -411,21 +406,21 @@ public final class Game {
     /** Landing on a trampoline launches the player into a jump in a random direction. */
     private void bounceOffTrampoline() {
         Player p = player;
-        if (tileAt(p.x, p.y) != Tile.TRAMPOLINE || !isSupported(p.x, p.y)) {
+        if (world.tileAt(p.x, p.y) != Tile.TRAMPOLINE || !world.isSupported(p.x, p.y)) {
             return;
         }
         p.climbing = 0;
         p.wantVert = 0;
         p.wantJump = false;
-        p.jumpDir = random.nextInt(3) - 1;
+        p.jumpDir = random.nextInt(-1, 2); // left, straight up or right
         p.dir = p.jumpDir;
         p.jumpStep = 0;
     }
 
     /** Boulders leave a dispenser away from the pipe beside it; with no pipe, either way. */
     int launchDirection(int x, int y) {
-        boolean pipeLeft = tileAt(x - 1, y) == Tile.WALL;
-        boolean pipeRight = tileAt(x + 1, y) == Tile.WALL;
+        boolean pipeLeft = world.tileAt(x - 1, y) == Tile.WALL;
+        boolean pipeRight = world.tileAt(x + 1, y) == Tile.WALL;
         if (pipeLeft != pipeRight) {
             return pipeLeft ? 1 : -1;
         }
@@ -436,14 +431,14 @@ public final class Game {
     private void stepBoulders() {
         for (Iterator<Boulder> it = boulders.iterator(); it.hasNext(); ) {
             Boulder c = it.next();
-            if (!isSupported(c.x, c.y)) {
+            if (!world.isSupported(c.x, c.y)) {
                 c.y++;
-            } else if (canEnter(c.x + c.dir, c.y)) {
+            } else if (world.canEnter(c.x + c.dir, c.y)) {
                 c.x += c.dir;
             } else {
                 c.dir = -c.dir;
             }
-            if (c.y >= Level.HEIGHT || tileAt(c.x, c.y) == Tile.PIT) {
+            if (c.y >= Level.HEIGHT || world.tileAt(c.x, c.y) == Tile.PIT) {
                 if (c.y < Level.HEIGHT) {
                     effects.add(new Effect(EffectKind.SWALLOW, c.x, c.y, ticks));
                 }
@@ -454,10 +449,10 @@ public final class Game {
 
     /** Handles whatever the player is standing in. Returns true if the state changed. */
     private boolean checkPlayerCell() {
-        Tile t = tileAt(player.x, player.y);
+        Tile t = world.tileAt(player.x, player.y);
         switch (t) {
             case TREASURE -> {
-                tiles[player.y][player.x] = Tile.EMPTY;
+                world.clear(player.x, player.y);
                 score += TREASURE_POINTS;
                 effects.add(new Effect(EffectKind.SPARKLE, player.x, player.y, ticks));
             }
@@ -474,7 +469,7 @@ public final class Game {
             }
             default -> { }
         }
-        if (player.y >= Level.HEIGHT - 1 && !isSupported(player.x, player.y)) {
+        if (player.y >= Level.HEIGHT - 1 && !world.isSupported(player.x, player.y)) {
             die(); // fell out of the map
             return true;
         }
@@ -499,59 +494,15 @@ public final class Game {
         stateTicks = 0;
     }
 
-    // ---------------------------------------------------------------- map queries
-
-    Tile tileAt(int x, int y) {
-        if (x < 0 || x >= Level.WIDTH || y < 0 || y >= Level.HEIGHT) {
-            return Tile.ROCK; // the edges of the map are solid
-        }
-        return tiles[y][x];
-    }
-
-    boolean isLadder(int x, int y) {
-        return tileAt(x, y) == Tile.LADDER;
-    }
-
-    /** Rock and pipe walls block movement. */
-    boolean isSolid(int x, int y) {
-        Tile t = tileAt(x, y);
-        return t == Tile.ROCK || t == Tile.WALL || t == Tile.CRUMBLE;
-    }
-
-    boolean canEnter(int x, int y) {
-        return !isSolid(x, y);
-    }
-
-    /** True if something at (x, y) would stand rather than fall. */
-    boolean isSupported(int x, int y) {
-        if (y + 1 >= Level.HEIGHT) {
-            return false;
-        }
-        Tile below = tileAt(x, y + 1);
-        return below == Tile.ROCK || below == Tile.WALL || below == Tile.LADDER || below == Tile.CRUMBLE;
-    }
-
     // ---------------------------------------------------------------- accessors for rendering and tests
 
     public State state() { return state; }
     public Level level() { return level; }
     public int levelNumber() { return loop * levels.size() + levelIndex + 1; }
-    public Tile tile(int x, int y) { return tileAt(x, y); }
+    public Tile tile(int x, int y) { return world.tileAt(x, y); }
+    /** Which single-pass floors have gone near the lad, for telling one state of the level from another. */
+    String crumbleKey(int reachX, int reachY) { return world.crumbleKeyNear(player.x, player.y, reachX, reachY); }
     public Player player() { return player; }
-    /**
-     * Which single-pass floors have gone near the lad (within {@code reach} cells, and a few rows), for telling
-     * one state of the level from another. Floors far behind are left out: counting every combination of cells
-     * walked and cells jumped over would make a level's states multiply out of control.
-     */
-    String crumbleKeyNear(int reach) {
-        java.util.TreeSet<Integer> near = new java.util.TreeSet<>();
-        for (int[] c : crumbled) {
-            if (Math.abs(c[0] - player.x) <= reach && Math.abs(c[1] - player.y) <= 4) {
-                near.add(c[1] * Level.WIDTH + c[0]);
-            }
-        }
-        return near.toString();
-    }
     public List<Boulder> boulders() { return boulders; }
     public int score() { return score; }
     public int lives() { return lives; }
@@ -576,9 +527,9 @@ public final class Game {
         int jumpStep = -1;  // index into JUMP_ARC, or -1 when not jumping
         int jumpDir;
 
-        void reset(int startX, int startY) {
-            x = startX;
-            y = startY;
+        void reset(Point start) {
+            x = start.x();
+            y = start.y();
             dir = 0;
             climbing = 0;
             wantVert = 0;

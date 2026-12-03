@@ -22,6 +22,9 @@ public final class ModernTheme implements Theme {
             Color.rgb(92, 64, 44), Color.rgb(99, 69, 47), Color.rgb(86, 60, 42), Color.rgb(104, 73, 50)};
     private static final Color ROCK_TOP = Color.rgb(176, 132, 84);
     private static final Color SIGN_WOOD = Color.rgb(122, 74, 36);
+    /** A plaque is its name plus a rounded end and a space on each side. */
+    private static final int SIGN_TRIM = 4;
+    private static final Style SIGN_FACE = Style.EMPTY.fg(Color.rgb(255, 240, 200)).bg(SIGN_WOOD).bold();
 
     private static final Style BASE = Style.EMPTY.bg(CAVERN);
     private static final Style LADDER = BASE.fg(Color.rgb(226, 190, 96));
@@ -97,23 +100,25 @@ public final class ModernTheme implements Theme {
     /** A wooden plaque with rounded ends and cream lettering. */
     @Override
     public Cell[] sign(String name) {
-        Cell[] cells = new Cell[name.length() + 4];
+        Cell[] cells = new Cell[name.length() + SIGN_TRIM];
         Style end = BASE.fg(SIGN_WOOD);
-        Style face = Style.EMPTY.fg(Color.rgb(255, 240, 200)).bg(SIGN_WOOD).bold();
         cells[0] = new Cell("▐", end);
-        cells[1] = new Cell(" ", face);
+        cells[1] = new Cell(" ", SIGN_FACE);
         for (int i = 0; i < name.length(); i++) {
-            cells[i + 2] = new Cell(String.valueOf(name.charAt(i)), face);
+            cells[i + 2] = new Cell(String.valueOf(name.charAt(i)), SIGN_FACE);
         }
-        cells[cells.length - 2] = new Cell(" ", face);
+        cells[cells.length - 2] = new Cell(" ", SIGN_FACE);
         cells[cells.length - 1] = new Cell("▌", end);
         return cells;
     }
 
     @Override
-    public Cell signLetter(char letter) {
-        return new Cell(String.valueOf(letter),
-                Style.EMPTY.fg(Color.rgb(255, 240, 200)).bg(SIGN_WOOD).bold());
+    public Cell[] verticalSign(String name) {
+        Cell[] cells = new Cell[name.length()];
+        for (int i = 0; i < cells.length; i++) {
+            cells[i] = new Cell(String.valueOf(name.charAt(i)), SIGN_FACE);
+        }
+        return cells;
     }
 
     @Override
@@ -176,7 +181,7 @@ public final class ModernTheme implements Theme {
         if (game.level() == null || game.state() == Game.State.TITLE) {
             return null;
         }
-        double left = Math.max(0, Math.min(1, game.secondsLeft() / (double) game.level().timeLimit()));
+        double left = Math.max(0, Math.min(1, game.secondsLeft() / (double) game.level().rules().timeLimit()));
         int filled = (int) Math.ceil(left * GAUGE_WIDTH);
         int[] colour = left > 0.5
                 ? mix(new int[]{240, 200, 70}, new int[]{90, 220, 110}, (left - 0.5) * 2)
@@ -203,7 +208,7 @@ public final class ModernTheme implements Theme {
                 Span.styled("♥".repeat(shown), HEART),
                 Span.styled("♥".repeat(Game.STARTING_LIVES - shown), HEART_LOST),
                 Span.styled("   level ", LABEL), Span.styled(String.valueOf(game.levelNumber()), VALUE),
-                Span.styled(game.level().hasSign() ? "" : "  " + game.level().name(), VALUE),
+                Span.styled(game.level().sign().exists() ? "" : "  " + game.level().name(), VALUE),
                 Span.styled("   ◆ ", LABEL), Span.styled(String.valueOf(game.score()), VALUE),
                 Span.styled("   best ", LABEL), Span.styled(String.valueOf(game.highScore()), VALUE));
     }

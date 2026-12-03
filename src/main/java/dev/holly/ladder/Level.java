@@ -28,6 +28,10 @@ import java.util.Map;
  *   @  player start             [  left end of the sign showing the level name
  *                                  (it hangs on chains from whatever is above)
  * </pre>
+ * Header keys: {@code name}, {@code time} (seconds), {@code boulders} (most at once), {@code spawn} (average
+ * ticks between boulders), {@code sign: vertical} (stack the name's letters down from the {@code [}) and
+ * {@code map: 01.txt} (use that file's map instead of one of its own).
+ * <p>
  * Ladders should run from the standing row of the lower floor, through the upper floor,
  * up to the standing row above it.
  */
@@ -36,34 +40,69 @@ public final class Level {
     public static final int WIDTH = 78;
     public static final int HEIGHT = 20;
 
-    private final String name;
-    private final int timeLimit;
-    private final int maxBoulders;
-    private final int spawnInterval;
-    private final Tile[][] tiles;
-    private final List<int[]> dispensers = new ArrayList<>();
-    private final int startX;
-    private final int startY;
-    private final int signX;
-    private final int signY;
-    private final boolean signVertical;
+    private static final String DIVIDER = "---";
+    private static final int DEFAULT_TIME_LIMIT = 90;
+    private static final int DEFAULT_MAX_BOULDERS = 4;
+    private static final int DEFAULT_SPAWN_INTERVAL = 60;
+    private static final Point DEFAULT_START = new Point(1, HEIGHT - 2);
 
-    private Level(String name, int timeLimit, int maxBoulders, int spawnInterval, Tile[][] tiles, int startX, int startY,
-            int signX, int signY, boolean signVertical) {
+    /** The clock and the boulders. */
+    public record Rules(int timeLimit, int maxBoulders, int spawnInterval) {
+        Rules withoutBoulders() {
+            return new Rules(timeLimit, 0, spawnInterval);
+        }
+    }
+
+    /**
+     * The sign showing the level's name: its left end, or its top if the letters are stacked
+     * {@code vertical}ly. It hangs on chains from whatever is above it.
+     */
+    public record Sign(int x, int y, boolean vertical) {
+        static final Sign NONE = new Sign(-1, -1, false);
+
+        public boolean exists() {
+            return y >= 0;
+        }
+    }
+
+    /** A level file split into its {@code key: value} header and its map rows. */
+    private record Source(Map<String, String> header, List<String> map) {
+
+        static Source split(List<String> lines) {
+            Map<String, String> header = new HashMap<>();
+            int i = 0;
+            for (; i < lines.size() && !lines.get(i).strip().equals(DIVIDER); i++) {
+                String line = lines.get(i);
+                int colon = line.indexOf(':');
+                if (colon > 0) {
+                    header.put(line.substring(0, colon).strip(), line.substring(colon + 1).strip());
+                }
+            }
+            return new Source(header, lines.subList(Math.min(i + 1, lines.size()), lines.size()));
+        }
+
+        int number(String key, int fallback) {
+            return Integer.parseInt(header.getOrDefault(key, String.valueOf(fallback)));
+        }
+    }
+
+    private final String name;
+    private final Rules rules;
+    private final Tile[][] tiles;
+    private final Point start;
+    private final Sign sign;
+    private final List<Point> dispensers = new ArrayList<>();
+
+    private Level(String name, Rules rules, Tile[][] tiles, Point start, Sign sign) {
         this.name = name;
-        this.timeLimit = timeLimit;
-        this.maxBoulders = maxBoulders;
-        this.spawnInterval = spawnInterval;
+        this.rules = rules;
         this.tiles = tiles;
-        this.startX = startX;
-        this.startY = startY;
-        this.signX = signX;
-        this.signY = signY;
-        this.signVertical = signVertical;
+        this.start = start;
+        this.sign = sign;
         for (int y = 0; y < HEIGHT; y++) {
             for (int x = 0; x < WIDTH; x++) {
                 if (tiles[y][x] == Tile.DISPENSER) {
-                    dispensers.add(new int[] {x, y});
+                    dispensers.add(new Point(x, y));
                 }
             }
         }
@@ -71,7 +110,7 @@ public final class Level {
 
     /** The same level with no boulders, for planning a route around the rest of it. */
     Level withoutBoulders() {
-        return new Level(name, timeLimit, 0, spawnInterval, tiles, startX, startY, signX, signY, signVertical);
+        return new Level(name, rules.withoutBoulders(), tiles, start, sign);
     }
 
     /** Loads every level listed in {@code levels/index.txt} on the classpath. */
@@ -79,7 +118,7 @@ public final class Level {
         List<Level> levels = new ArrayList<>();
         for (String file : readLines("levels/index.txt")) {
             if (!file.isBlank()) {
-                levels.add(parse(withBorrowedMap(readLines("levels/" + file.strip()))));
+                levels.add(parse(readLines("levels/" + file.strip())));
             }
         }
         if (levels.isEmpty()) {
@@ -89,65 +128,40 @@ public final class Level {
     }
 
     /**
-     * A level file may say {@code map: 01.txt} in its header and leave out its own map, to replay another
-     * level's layout under a different name, clock and boulder rate.
+     * Parses a level file. Its header may say {@code map: 01.txt} and leave out its own map, to replay
+     * another level's layout under a different name, clock and boulder rate.
      */
-    private static List<String> withBorrowedMap(List<String> lines) {
-        for (String line : lines) {
-            if (line.strip().equals("---")) {
-                return lines;
-            }
-            if (line.startsWith("map:")) {
-                List<String> other = readLines("levels/" + line.substring(4).strip());
-                List<String> merged = new ArrayList<>(lines);
-                merged.add("---");
-                merged.addAll(other.subList(other.indexOf("---") + 1, other.size()));
-                return merged;
-            }
-        }
-        return lines;
-    }
-
     static Level parse(List<String> lines) {
-        Map<String, String> header = new HashMap<>();
-        int i = 0;
-        for (; i < lines.size() && !lines.get(i).strip().equals("---"); i++) {
-            String line = lines.get(i);
-            int colon = line.indexOf(':');
-            if (colon > 0) {
-                header.put(line.substring(0, colon).strip(), line.substring(colon + 1).strip());
-            }
-        }
-        i++; // skip ---
+        Source source = Source.split(lines);
+        String borrowed = source.header().get("map");
+        List<String> map = borrowed == null ? source.map() : Source.split(readLines("levels/" + borrowed)).map();
 
         Tile[][] tiles = new Tile[HEIGHT][WIDTH];
-        int sx = 1;
-        int sy = HEIGHT - 2;
-        int signX = -1;
-        int signY = -1;
+        Point start = DEFAULT_START;
+        Point signAt = null;
         for (int y = 0; y < HEIGHT; y++) {
-            String row = i + y < lines.size() ? lines.get(i + y) : "";
+            String row = y < map.size() ? map.get(y) : "";
             for (int x = 0; x < WIDTH; x++) {
                 char c = x < row.length() ? row.charAt(x) : ' ';
                 if (c == '[') {
-                    signX = x;
-                    signY = y;
+                    signAt = new Point(x, y);
                     c = ' ';
                 }
                 if (c == '@') {
-                    sx = x;
-                    sy = y;
+                    start = new Point(x, y);
                     c = ' ';
                 }
                 tiles[y][x] = Tile.fromMapChar(c);
             }
         }
-        return new Level(
-                header.getOrDefault("name", "Unnamed"),
-                Integer.parseInt(header.getOrDefault("time", "90")),
-                Integer.parseInt(header.getOrDefault("boulders", "4")),
-                Integer.parseInt(header.getOrDefault("spawn", "60")),
-                tiles, sx, sy, signX, signY, "vertical".equals(header.get("sign")));
+        Sign sign = signAt == null
+                ? Sign.NONE
+                : new Sign(signAt.x(), signAt.y(), "vertical".equals(source.header().get("sign")));
+        Rules rules = new Rules(
+                source.number("time", DEFAULT_TIME_LIMIT),
+                source.number("boulders", DEFAULT_MAX_BOULDERS),
+                source.number("spawn", DEFAULT_SPAWN_INTERVAL));
+        return new Level(source.header().getOrDefault("name", "Unnamed"), rules, tiles, start, sign);
     }
 
     private static List<String> readLines(String resource) {
@@ -172,17 +186,8 @@ public final class Level {
     }
 
     public String name() { return name; }
-    /** True if the map places a sign showing the level name. */
-    public boolean hasSign() { return signY >= 0; }
-    /** Left end of the name sign, or -1 if there is none. */
-    public int signX() { return signX; }
-    public int signY() { return signY; }
-    /** True if the sign's letters are stacked downwards from {@link #signX()}, {@link #signY()}. */
-    public boolean signVertical() { return signVertical; }
-    public int timeLimit() { return timeLimit; }
-    public int maxBoulders() { return maxBoulders; }
-    public int spawnInterval() { return spawnInterval; }
-    public List<int[]> dispensers() { return dispensers; }
-    public int startX() { return startX; }
-    public int startY() { return startY; }
+    public Rules rules() { return rules; }
+    public Sign sign() { return sign; }
+    public List<Point> dispensers() { return dispensers; }
+    public Point start() { return start; }
 }

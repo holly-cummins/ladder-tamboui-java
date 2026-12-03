@@ -65,15 +65,16 @@ class ScreenFitTest {
         for (String style : Theme.NAMES) {
             Theme theme = Theme.named(style);
             for (Level level : Level.loadAll()) {
-                if (level.hasSign()) {
-                    if (level.signVertical()) {
-                        int end = level.signY() + level.name().length();
+                Level.Sign sign = level.sign();
+                if (sign.exists()) {
+                    if (sign.vertical()) {
+                        int end = sign.y() + level.name().length();
                         assertTrue(end <= Level.HEIGHT,
                                 style + ": the stacked sign for " + level.name() + " runs " + (end - Level.HEIGHT)
                                         + " off the bottom of the map");
                         continue;
                     }
-                    int end = level.signX() + theme.sign(level.name()).length;
+                    int end = sign.x() + theme.sign(level.name()).length;
                     assertTrue(end <= Level.WIDTH,
                             style + ": the sign for " + level.name() + " runs " + (end - Level.WIDTH) + " off the map");
                 }

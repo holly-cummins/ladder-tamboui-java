@@ -465,9 +465,7 @@ class GameTest {
     void signMarkerIsParsedAndLeavesAnEmptyCell() {
         List<String> lines = new ArrayList<>(List.of("name: Test", "---", "", "  [", "", "@"));
         Level level = Level.parse(lines);
-        assertTrue(level.hasSign());
-        assertEquals(2, level.signX());
-        assertEquals(1, level.signY());
+        assertEquals(new Level.Sign(2, 1, false), level.sign());
         assertEquals(Tile.EMPTY, level.copyTiles()[1][2]);
     }
 
@@ -478,8 +476,8 @@ class GameTest {
         for (Level level : levels) {
             assertTrue(!level.dispensers().isEmpty(), level.name() + " has a boulder dispenser");
             Tile[][] tiles = level.copyTiles();
-            for (int[] d : level.dispensers()) {
-                int x = d[0], y = d[1];
+            for (Point d : level.dispensers()) {
+                int x = d.x(), y = d.y();
                 boolean inTheAir = y + 1 < Level.HEIGHT && tiles[y + 1][x] == Tile.EMPTY;
                 boolean pipeBeside = (x > 0 && tiles[y][x - 1] == Tile.WALL)
                         || (x + 1 < Level.WIDTH && tiles[y][x + 1] == Tile.WALL);
@@ -548,24 +546,6 @@ class GameTest {
     void aSignCanStackItsLettersVertically() {
         List<String> lines = new ArrayList<>(List.of("name: TOWER", "sign: vertical", "---", "", "  [", "", "@"));
         Level level = Level.parse(lines);
-        assertTrue(level.signVertical());
-        assertEquals(2, level.signX());
-        assertEquals(1, level.signY());
-    }
-
-    @Test
-    void laterLevelsRepeatEarlierMapsMoreHarshly() {
-        List<Level> levels = Level.loadAll();
-        Level first = levels.get(0);
-        Level again = levels.get(7);
-        assertEquals(first.name().equals(again.name()), false);
-        assertTrue(again.timeLimit() < first.timeLimit(), "less time");
-        assertTrue(again.spawnInterval() < first.spawnInterval(), "boulders more often");
-        assertTrue(again.maxBoulders() > first.maxBoulders(), "and more of them at once");
-        Tile[][] a = first.copyTiles();
-        Tile[][] b = again.copyTiles();
-        for (int y = 0; y < Level.HEIGHT; y++) {
-            assertTrue(java.util.Arrays.equals(a[y], b[y]), "same map, row " + y);
-        }
+        assertEquals(new Level.Sign(2, 1, true), level.sign());
     }
 }

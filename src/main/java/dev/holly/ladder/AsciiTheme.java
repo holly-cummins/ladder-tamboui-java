@@ -6,7 +6,6 @@ import java.util.List;
 import dev.tamboui.style.Color;
 import dev.tamboui.style.Style;
 import dev.tamboui.text.Line;
-import dev.tamboui.text.Span;
 import dev.tamboui.widgets.block.Block;
 import dev.tamboui.widgets.block.BorderSet;
 import dev.tamboui.widgets.block.Borders;
@@ -70,8 +69,8 @@ public final class AsciiTheme implements Theme {
     }
 
     @Override
-    public Cell signLetter(char letter) {
-        return new Cell(String.valueOf(letter), GREEN);
+    public Cell[] verticalSign(String name) {
+        return sign(name);
     }
 
     @Override
@@ -128,7 +127,7 @@ public final class AsciiTheme implements Theme {
         if (game.level() == null) {
             return Line.styled(" Best: " + game.highScore(), GREEN);
         }
-        String name = game.level().hasSign() ? "" : "   " + game.level().name();
+        String name = game.level().sign().exists() ? "" : "   " + game.level().name();
         return Line.styled(" Lads: " + Math.max(0, game.lives()) + "   Level: " + game.levelNumber()
                 + "   Score: " + game.score() + "   Time: " + game.secondsLeft()
                 + "   Best: " + game.highScore() + name, GREEN);

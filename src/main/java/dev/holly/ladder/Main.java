@@ -1,5 +1,6 @@
 package dev.holly.ladder;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Random;
@@ -30,6 +31,13 @@ public final class Main {
 
             You can also switch style at any time with s, or on the title screen with the arrow keys or Tab.
             """;
+
+    /** Begin a synchronized update, then switch to the alternate screen: see {@link #run()}. */
+    private static final String HOLD_DISPLAY_AND_ENTER_ALTERNATE_SCREEN = "\u001b[?2026h\u001b[?1049h";
+    private static final String BELL = "\u0007";
+    /** Big enough for any screen; the warm-up draws are never seen. */
+    private static final Rect WARM_UP_AREA = new Rect(0, 0, 80, 30);
+    private static final int WARM_UP_DRAWS = 20;
 
     private final List<Level> levels = Level.loadAll();
     private final Game game = new Game(levels, new Random());
@@ -111,7 +119,7 @@ public final class Main {
             // run's picture) until the first frame arrives. Begin a synchronized update first, so the
             // terminal holds the display until the title is complete; the frame's own end-of-update
             // releases it. Terminals without synchronized output just ignore it.
-            tui.backend().writeRaw("\u001b[?2026h\u001b[?1049h");
+            tui.backend().writeRaw(HOLD_DISPLAY_AND_ENTER_ALTERNATE_SCREEN);
             updateWindowTitle(tui);
             tui.draw(this::draw);
             try {
@@ -128,8 +136,8 @@ public final class Main {
      * behind the first frame are loaded and warm, and it appears the moment the screen switches.
      */
     private void warmUp() {
-        Buffer buffer = Buffer.empty(new Rect(0, 0, 80, 30));
-        for (int i = 0; i < 20; i++) {
+        Buffer buffer = Buffer.empty(WARM_UP_AREA);
+        for (int i = 0; i < WARM_UP_DRAWS; i++) {
             renderer.draw(Frame.forTesting(buffer), game);
         }
     }
@@ -157,9 +165,9 @@ public final class Main {
         Game.State state = game.state();
         if (sound && state == Game.State.DYING && lastState != Game.State.DYING) {
             try {
-                tui.backend().writeRaw("\u0007");
+                tui.backend().writeRaw(BELL);
                 tui.backend().flush();
-            } catch (java.io.IOException e) {
+            } catch (IOException e) {
                 // no bell, then
             }
         }
@@ -182,7 +190,7 @@ public final class Main {
                 tui.backend().disableMouseCapture();
             }
             tui.backend().flush();
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             // no mouse, then; the keyboard still works
         }
     }
@@ -229,81 +237,103 @@ public final class Main {
     }
 
     private boolean react(Event event, TuiRunner runner) {
-        if (event instanceof TickEvent) {
-            if (attract.running()) {
-                attract.tick();
-            } else {
-                game.tick();
-                if (game.state() == Game.State.TITLE) {
-                    attract.idleTick();
-                } else {
-                    attract.resetIdle();
-                }
-            }
-            return true;
-        }
-        if (event instanceof MouseEvent mouse) {
-            return click(mouse);
-        }
-        if (event instanceof KeyEvent key) {
-            if (key.isQuit() || key.isKey(KeyCode.ESCAPE)) {
-                runner.quit();
-                return false;
-            }
-            if (key.isRelease()) {
-                return false; // one press is enough: letting go of a key changes nothing
-            }
-            attract.resetIdle();
-            if (game.state() == Game.State.THE_END) {
-                runner.quit(); // that's all there is
-                return false;
-            }
-            if (key.isCharIgnoreCase('s')) {
-                renderer.cycleTheme(1);
-                return true;
-            }
-            if (attract.running()) {
-                attract.stop(); // any other key ends the demo, back to the title
-                return true;
-            }
-            for (char c = '1'; c <= '9'; c++) {
-                if (key.isChar(c) && (game.state() == Game.State.TITLE || game.state() == Game.State.HOW_TO_PLAY)) {
-                    game.cheatToLevel(c - '0'); // cheat: start on a later level
-                    return true;
-                }
-            }
-            if (game.state() == Game.State.HOW_TO_PLAY) {
-                game.confirm(); // any key starts the game
-                return true;
-            }
+        return switch (event) {
+            case TickEvent tick -> tick();
+            case MouseEvent mouse -> click(mouse);
+            case KeyEvent key -> key(key, runner);
+            case ResizeEvent resize -> true;
+            default -> false;
+        };
+    }
+
+    private boolean tick() {
+        if (attract.running()) {
+            attract.tick();
+        } else {
+            game.tick();
             if (game.state() == Game.State.TITLE) {
-                if (isLeft(key)) {
-                    renderer.cycleTheme(-1);
-                    return true;
-                }
-                if (isRight(key) || key.isKey(KeyCode.TAB)) {
-                    renderer.cycleTheme(1);
-                    return true;
-                }
+                attract.idleTick();
+            } else {
+                attract.resetIdle();
             }
-            if (isLeft(key)) {
-                game.left();
-            } else if (isRight(key)) {
-                game.right();
-            } else if (key.isKey(KeyCode.UP) || key.isCharIgnoreCase('w')) {
-                game.up();
-            } else if (key.isKey(KeyCode.DOWN)) {
-                game.down();
-            } else if (key.isCharIgnoreCase('b')) {
-                game.stop();
-            } else if (key.isChar(' ') || key.isKey(KeyCode.ENTER)) {
-                game.confirm();
-            } else if (key.isCharIgnoreCase('p')) {
-                game.togglePause();
-            }
-            return true;
         }
-        return event instanceof ResizeEvent;
+        return true;
+    }
+
+    /** Keys that mean the same thing everywhere come first; the rest depend on the screen. */
+    private boolean key(KeyEvent key, TuiRunner runner) {
+        if (key.isQuit() || key.isKey(KeyCode.ESCAPE)) {
+            runner.quit();
+            return false;
+        }
+        if (key.isRelease()) {
+            return false; // one press is enough: letting go of a key changes nothing
+        }
+        attract.resetIdle();
+        if (game.state() == Game.State.THE_END) {
+            runner.quit(); // that's all there is
+            return false;
+        }
+        if (key.isCharIgnoreCase('s')) {
+            renderer.cycleTheme(1);
+        } else if (attract.running()) {
+            attract.stop(); // any other key ends the demo, back to the title
+        } else {
+            switch (game.state()) {
+                case TITLE -> titleKey(key);
+                case HOW_TO_PLAY -> howToPlayKey(key);
+                default -> playKey(key);
+            }
+        }
+        return true;
+    }
+
+    private void titleKey(KeyEvent key) {
+        if (cheatKey(key)) {
+            return;
+        }
+        if (isLeft(key)) {
+            renderer.cycleTheme(-1);
+        } else if (isRight(key) || key.isKey(KeyCode.TAB)) {
+            renderer.cycleTheme(1);
+        } else {
+            playKey(key); // space starts the game
+        }
+    }
+
+    private void howToPlayKey(KeyEvent key) {
+        if (!cheatKey(key)) {
+            game.confirm(); // any key starts the game
+        }
+    }
+
+    /** Cheat: a number key starts on that level. Returns true if it was one. */
+    private boolean cheatKey(KeyEvent key) {
+        for (char c = '1'; c <= '9'; c++) {
+            if (key.isChar(c)) {
+                game.cheatToLevel(c - '0');
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void playKey(KeyEvent key) {
+        if (isLeft(key)) {
+            game.left();
+        } else if (isRight(key)) {
+            game.right();
+        } else if (key.isKey(KeyCode.UP) || key.isCharIgnoreCase('w')) {
+            game.up();
+        } else if (key.isKey(KeyCode.DOWN)) {
+            game.down();
+        } else if (key.isCharIgnoreCase('b')) {
+            game.stop();
+        } else if (key.isChar(' ') || key.isKey(KeyCode.ENTER)) {
+            game.confirm();
+        } else if (key.isCharIgnoreCase('p')) {
+            game.togglePause();
+        }
     }
 
     private static boolean isLeft(KeyEvent key) {

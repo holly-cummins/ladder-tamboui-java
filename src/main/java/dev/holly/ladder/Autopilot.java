@@ -23,7 +23,16 @@ final class Autopilot {
 
     private record Node(Node parent, Input input, int depth) {}
 
-    private static final int SEEDS_TO_TRY = 300;
+    /** How many seeds {@link #demo} tries before settling for a route that is bound to meet a boulder. */
+    static final int SEEDS_TO_TRY = 300;
+
+    /**
+     * How far from the lad single-pass floors that have gone still tell two states of a level apart, in
+     * columns and in rows. Wider and the search drowns in combinations; narrower and it can't tell a floor
+     * the lad has already crossed from one he can still use.
+     */
+    private static final int CRUMBLE_REACH_X = 2;
+    private static final int CRUMBLE_REACH_Y = 4;
 
     private Autopilot() {
     }
@@ -31,7 +40,7 @@ final class Autopilot {
     /** The shortest list of inputs that finishes {@code level} with boulders off, or null if none does. */
     static List<Input> solve(Level level) {
         Level plan = level.withoutBoulders();
-        int maxSteps = level.timeLimit() * Game.TICKS_PER_SECOND / Game.PLAYER_PERIOD;
+        int maxSteps = level.rules().timeLimit() * Game.TICKS_PER_SECOND / Game.PLAYER_PERIOD;
         Set<String> seen = new HashSet<>();
         ArrayDeque<Node> queue = new ArrayDeque<>();
         Node root = new Node(null, Input.NONE, 0);
@@ -67,11 +76,16 @@ final class Autopilot {
             return null;
         }
         for (long seed = 1; seed <= SEEDS_TO_TRY; seed++) {
-            if (play(start(levels, number, seed), inputs).state() == Game.State.LEVEL_DONE) {
+            if (survives(levels, number, seed, inputs)) {
                 return new Route(number, seed, inputs);
             }
         }
         return new Route(number, 1, inputs);
+    }
+
+    /** True if {@code inputs} finish level {@code number} when its boulders come out as {@code seed} decides. */
+    static boolean survives(List<Level> levels, int number, long seed, List<Input> inputs) {
+        return play(start(levels, number, seed), inputs).state() == Game.State.LEVEL_DONE;
     }
 
     /** A new game on level {@code number} of {@code levels}, as the demo plays it. */
@@ -126,6 +140,6 @@ final class Autopilot {
     private static String key(Game g) {
         Game.Player p = g.player();
         return p.x + "," + p.y + "," + p.dir + "," + p.climbing + "," + p.wantVert + ","
-                + p.wantJump + "," + p.jumpStep + "," + p.jumpDir + "," + g.crumbleKeyNear(2);
+                + p.wantJump + "," + p.jumpStep + "," + p.jumpDir + "," + g.crumbleKey(CRUMBLE_REACH_X, CRUMBLE_REACH_Y);
     }
 }
