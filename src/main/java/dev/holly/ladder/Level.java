@@ -24,6 +24,7 @@ import java.util.Map;
  *          (boulders roll away from a | pipe beside a dispenser on the floor;
  *           a dispenser in mid-air has no pipe and just drops them)
  *   ^  spikes (deadly)          .  trampoline
+ *   -  single-pass floor: solid until the lad steps off it, then gone until he dies
  *   @  player start             [  left end of the sign showing the level name
  *                                  (it hangs on chains from whatever is above)
  * </pre>
@@ -32,7 +33,7 @@ import java.util.Map;
  */
 public final class Level {
 
-    public static final int WIDTH = 60;
+    public static final int WIDTH = 78;
     public static final int HEIGHT = 20;
 
     private final String name;
@@ -45,9 +46,10 @@ public final class Level {
     private final int startY;
     private final int signX;
     private final int signY;
+    private final boolean signVertical;
 
     private Level(String name, int timeLimit, int maxBoulders, int spawnInterval, Tile[][] tiles, int startX, int startY,
-            int signX, int signY) {
+            int signX, int signY, boolean signVertical) {
         this.name = name;
         this.timeLimit = timeLimit;
         this.maxBoulders = maxBoulders;
@@ -57,6 +59,7 @@ public final class Level {
         this.startY = startY;
         this.signX = signX;
         this.signY = signY;
+        this.signVertical = signVertical;
         for (int y = 0; y < HEIGHT; y++) {
             for (int x = 0; x < WIDTH; x++) {
                 if (tiles[y][x] == Tile.DISPENSER) {
@@ -68,7 +71,7 @@ public final class Level {
 
     /** The same level with no boulders, for planning a route around the rest of it. */
     Level withoutBoulders() {
-        return new Level(name, timeLimit, 0, spawnInterval, tiles, startX, startY, signX, signY);
+        return new Level(name, timeLimit, 0, spawnInterval, tiles, startX, startY, signX, signY, signVertical);
     }
 
     /** Loads every level listed in {@code levels/index.txt} on the classpath. */
@@ -76,13 +79,33 @@ public final class Level {
         List<Level> levels = new ArrayList<>();
         for (String file : readLines("levels/index.txt")) {
             if (!file.isBlank()) {
-                levels.add(parse(readLines("levels/" + file.strip())));
+                levels.add(parse(withBorrowedMap(readLines("levels/" + file.strip()))));
             }
         }
         if (levels.isEmpty()) {
             throw new IllegalStateException("No levels found in levels/index.txt");
         }
         return levels;
+    }
+
+    /**
+     * A level file may say {@code map: 01.txt} in its header and leave out its own map, to replay another
+     * level's layout under a different name, clock and boulder rate.
+     */
+    private static List<String> withBorrowedMap(List<String> lines) {
+        for (String line : lines) {
+            if (line.strip().equals("---")) {
+                return lines;
+            }
+            if (line.startsWith("map:")) {
+                List<String> other = readLines("levels/" + line.substring(4).strip());
+                List<String> merged = new ArrayList<>(lines);
+                merged.add("---");
+                merged.addAll(other.subList(other.indexOf("---") + 1, other.size()));
+                return merged;
+            }
+        }
+        return lines;
     }
 
     static Level parse(List<String> lines) {
@@ -124,7 +147,7 @@ public final class Level {
                 Integer.parseInt(header.getOrDefault("time", "90")),
                 Integer.parseInt(header.getOrDefault("boulders", "4")),
                 Integer.parseInt(header.getOrDefault("spawn", "60")),
-                tiles, sx, sy, signX, signY);
+                tiles, sx, sy, signX, signY, "vertical".equals(header.get("sign")));
     }
 
     private static List<String> readLines(String resource) {
@@ -154,6 +177,8 @@ public final class Level {
     /** Left end of the name sign, or -1 if there is none. */
     public int signX() { return signX; }
     public int signY() { return signY; }
+    /** True if the sign's letters are stacked downwards from {@link #signX()}, {@link #signY()}. */
+    public boolean signVertical() { return signVertical; }
     public int timeLimit() { return timeLimit; }
     public int maxBoulders() { return maxBoulders; }
     public int spawnInterval() { return spawnInterval; }

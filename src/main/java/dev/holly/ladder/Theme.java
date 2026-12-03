@@ -29,6 +29,9 @@ public interface Theme {
     /** The level-name sign, one cell per column; its two ends hang from {@link #chain()}s. */
     Cell[] sign(String name);
 
+    /** One letter of a sign whose name is stacked vertically. */
+    Cell signLetter(char letter);
+
     /** One link of the chains the sign hangs from. */
     Cell chain();
 

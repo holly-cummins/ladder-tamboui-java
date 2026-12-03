@@ -1,0 +1,5 @@
+name: Triple Shot
+map: 02.txt
+time: 70
+boulders: 6
+spawn: 30

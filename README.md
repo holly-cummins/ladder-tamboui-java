@@ -51,6 +51,7 @@ Add `--finite` for a finite game, which is to say a frustrating one. There's no 
 In ASCII mode you are the lad, `p` or `q` depending on which way you face, or `g` when still.
 You walk on platforms `=`, climb ladders `H`, and jump over rolling boulders `o` to collect minor treasures `&` and reach the main treasure `$`.
 Pipes `|` block your way. Spikes `^` and boulders cost a life and restart the level.
+A single dash `-` is a floor you can only cross once: it's gone as soon as you step off it.
 Landing on a trampoline `.` bounces you off in a random direction.
 Boulders pour out of dispensers `V` and are swallowed by stars `*`.
 
@@ -59,7 +60,7 @@ Boulders are grey `●`, ladders `╫`, pipes `┃`, spikes `▲`, trampolines `
 The main treasure is a glinting gold crown `♛`.
 Treasure sparkles as you grab it, stars burst as they swallow boulders, and each level wipes in from the top.
 
-The terminal must be at least 62x24.
+The terminal must be at least 80x24.
 
 You start with 4 lads (lives).
 
@@ -95,7 +96,7 @@ The route comes from the same search the tests use to prove every level can be f
 ## Levels
 
 Levels are plain text files in `src/main/resources/levels/`, listed in order in `index.txt`.
-Each is 60x20 below a short header:
+Each is 78x20 below a short header:
 
 ```
 name: Morning Cup
@@ -105,6 +106,10 @@ spawn: 60     # average ticks between boulders (16 ticks a second)
 ---
 <map>
 ```
+
+Two optional header lines: `sign: vertical` stacks the name's letters downwards from the `[` instead of laying it across,
+and `map: 01.txt` (with no `---` or map of its own) replays another level's layout, which is how the later levels
+repeat the early ones with a shorter clock and more boulders.
 
 | Map char | Meaning |
 | --- | --- |
@@ -116,8 +121,11 @@ spawn: 60     # average ticks between boulders (16 ticks a second)
 | `v` | Boulder dispenser. On a floor, put a `\|` pipe on one side and boulders roll out the other. In mid-air it has no pipe and just drops them. After that boulders only follow gravity and momentum. |
 | `*` | Star that swallows boulders |
 | `^` | Spikes (deadly). Good on top of pipes, or under gaps to punish a fall. |
+| `-` | Single-pass floor: solid until you step off it, then gone until you lose a life. Put something nasty underneath, or a box with a `E` in it. |
 | `.` | Trampoline: landing on it bounces you in a random direction. Put them in pairs, either side of a gap in the floor. |
 | `@` | Player start |
-| `[` | Left end of the sign showing the level name. It hangs on chains from whatever is above it. |
+| `[` | Left end of the sign showing the level name (or the top, for `sign: vertical`). It hangs on chains from whatever is above it. |
+
+A ceiling right above the floor means no jumping at all, so mind the boulders. Pipes three high can't be jumped either.
 
 Every level in `index.txt` is checked by `LevelSolverTest`, which searches all inputs (with boulders off) to prove the level can be finished in time.

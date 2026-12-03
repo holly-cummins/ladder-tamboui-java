@@ -488,4 +488,84 @@ class GameTest {
             }
         }
     }
+
+    @Test
+    void aSinglePassFloorGoesOnceTheLadHasLeftIt() {
+        Game g = game(
+                "@     ",
+                "-----#");
+        int floor = Level.HEIGHT - 1;
+        g.right();
+        ticks(g, playerSteps(3));
+        assertEquals(3, g.player().x());
+        assertEquals(Tile.EMPTY, g.tile(0, floor), "the floor behind is gone");
+        assertEquals(Tile.EMPTY, g.tile(2, floor));
+        assertEquals(Tile.CRUMBLE, g.tile(4, floor), "the floor ahead is still there");
+        assertEquals(Tile.CRUMBLE, g.tile(3, floor), "and so is the floor he is standing on");
+    }
+
+    @Test
+    void turningBackOntoASinglePassFloorMeansFallingThroughIt() {
+        Game g = game(
+                "@     ",
+                "-----#");
+        g.right();
+        ticks(g, playerSteps(3));
+        g.left();
+        ticks(g, playerSteps(6));
+        assertTrue(g.state() != Game.State.PLAYING, "there is nothing left to stand on, so out of the map he goes");
+    }
+
+    @Test
+    void singlePassFloorsComeBackWhenALifeIsLost() {
+        Game g = game(
+                "@   ^",
+                "-----");
+        g.right();
+        ticks(g, playerSteps(10));
+        assertEquals(Game.State.DYING, g.state());
+        ticks(g, 40);
+        assertEquals(Game.State.PLAYING, g.state());
+        assertEquals(Tile.CRUMBLE, g.tile(0, Level.HEIGHT - 1), "the level is whole again for the next go");
+    }
+
+    @Test
+    void anExitInABoxUnderASinglePassFloorIsReachedByWalkingOverAndBackAgain() {
+        Game g = game(
+                "@      ",
+                "###-###",
+                "###E###",
+                "#######");
+        g.right();
+        ticks(g, playerSteps(5));
+        assertEquals(Game.State.PLAYING, g.state());
+        g.left();
+        ticks(g, playerSteps(12));
+        assertEquals(Game.State.LEVEL_DONE, g.state());
+    }
+
+    @Test
+    void aSignCanStackItsLettersVertically() {
+        List<String> lines = new ArrayList<>(List.of("name: TOWER", "sign: vertical", "---", "", "  [", "", "@"));
+        Level level = Level.parse(lines);
+        assertTrue(level.signVertical());
+        assertEquals(2, level.signX());
+        assertEquals(1, level.signY());
+    }
+
+    @Test
+    void laterLevelsRepeatEarlierMapsMoreHarshly() {
+        List<Level> levels = Level.loadAll();
+        Level first = levels.get(0);
+        Level again = levels.get(7);
+        assertEquals(first.name().equals(again.name()), false);
+        assertTrue(again.timeLimit() < first.timeLimit(), "less time");
+        assertTrue(again.spawnInterval() < first.spawnInterval(), "boulders more often");
+        assertTrue(again.maxBoulders() > first.maxBoulders(), "and more of them at once");
+        Tile[][] a = first.copyTiles();
+        Tile[][] b = again.copyTiles();
+        for (int y = 0; y < Level.HEIGHT; y++) {
+            assertTrue(java.util.Arrays.equals(a[y], b[y]), "same map, row " + y);
+        }
+    }
 }

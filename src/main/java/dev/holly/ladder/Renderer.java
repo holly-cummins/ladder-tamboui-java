@@ -252,25 +252,27 @@ public final class Renderer {
                 Span.styled(url.replace("https://", ""), theme.value().hyperlink(href).underlined()));
     }
 
-    /** The key to the map, in two columns so the big title fits. */
+    /** The key to the map, in three columns so the big title fits. */
     private List<Line> legend() {
         List<Theme.LegendEntry> entries = theme.legend();
-        int width = 0;
-        for (Theme.LegendEntry e : entries) {
-            width = Math.max(width, e.meaning().length());
+        int columns = 3;
+        int rows = (entries.size() + columns - 1) / columns;
+        int[] widths = new int[columns];
+        for (int i = 0; i < entries.size(); i++) {
+            widths[i / rows] = Math.max(widths[i / rows], entries.get(i).meaning().length());
         }
-        String format = "%-" + width + "s";
-        int half = (entries.size() + 1) / 2;
         List<Line> lines = new ArrayList<>();
-        for (int i = 0; i < half; i++) {
+        for (int row = 0; row < rows; row++) {
             List<Span> spans = new ArrayList<>();
-            for (int j : new int[]{i, i + half}) {
-                if (j > i) {
+            for (int col = 0; col < columns; col++) {
+                int i = col * rows + row;
+                Theme.LegendEntry e = i < entries.size() ? entries.get(i) : null;
+                if (col > 0) {
                     spans.add(Span.styled("  ", theme.label()));
                 }
-                Theme.LegendEntry e = j < entries.size() ? entries.get(j) : null;
                 spans.add(e == null ? Span.styled(" ", theme.label()) : Span.styled(e.cell().glyph(), e.cell().style()));
-                spans.add(Span.styled(" " + String.format(format, e == null ? "" : e.meaning()), theme.label()));
+                spans.add(Span.styled(" " + String.format("%-" + widths[col] + "s", e == null ? "" : e.meaning()),
+                        theme.label()));
             }
             lines.add(Line.from(spans));
         }
@@ -357,7 +359,14 @@ public final class Renderer {
     /** Overlays the level-name sign and the chains it hangs from, if the level has one. */
     private void drawSign(Game game, Theme.Cell[] cells, int y) {
         Level level = game.level();
-        if (!level.hasSign() || y > level.signY()) {
+        if (!level.hasSign()) {
+            return;
+        }
+        if (level.signVertical()) {
+            drawVerticalSign(game, cells, y);
+            return;
+        }
+        if (y > level.signY()) {
             return;
         }
         Theme.Cell[] sign = theme.sign(level.name());
@@ -372,6 +381,19 @@ public final class Renderer {
             if (x < Level.WIDTH && chainReaches(game, x, y, level.signY())) {
                 cells[x] = theme.chain();
             }
+        }
+    }
+
+    /** A name stacked one letter per row, hanging from a single chain above its first letter. */
+    private void drawVerticalSign(Game game, Theme.Cell[] cells, int y) {
+        Level level = game.level();
+        String name = level.name();
+        int x = level.signX();
+        int row = y - level.signY();
+        if (row >= 0 && row < name.length()) {
+            cells[x] = theme.signLetter(name.charAt(row));
+        } else if (row < 0 && chainReaches(game, x, y, level.signY())) {
+            cells[x] = theme.chain();
         }
     }
 

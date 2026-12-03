@@ -1,0 +1,5 @@
+name: Afternoon Cup
+map: 01.txt
+time: 70
+boulders: 6
+spawn: 30

@@ -11,7 +11,9 @@ public enum Tile {
     PIT,
     SPIKES,
     WALL,
-    TRAMPOLINE;
+    TRAMPOLINE,
+    /** A single-pass floor: solid until the lad steps off it, then gone for the rest of the life. */
+    CRUMBLE;
 
     static Tile fromMapChar(char c) {
         return switch (c) {
@@ -24,6 +26,7 @@ public enum Tile {
             case '*' -> PIT;
             case '^' -> SPIKES;
             case '.' -> TRAMPOLINE;
+            case '-' -> CRUMBLE;
             default -> EMPTY;
         };
     }

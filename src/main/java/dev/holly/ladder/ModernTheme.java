@@ -31,6 +31,7 @@ public final class ModernTheme implements Theme {
     private static final Style PIPE = BASE.fg(Color.rgb(140, 160, 178)).bold();
     private static final Style SPIKES = BASE.fg(Color.rgb(200, 208, 222)).bold();
     private static final Style TRAMPOLINE = BASE.fg(Color.rgb(255, 120, 200)).bold();
+    private static final Style CRUMBLE = BASE.fg(Color.rgb(222, 170, 120)).bold();
     private static final Style BOULDER = BASE.fg(Color.rgb(168, 168, 172)).bold();
     private static final Style PLAYER = BASE.fg(Color.rgb(90, 240, 255)).bold();
     private static final Style LABEL = Style.EMPTY.fg(Color.rgb(150, 140, 130));
@@ -62,6 +63,7 @@ public final class ModernTheme implements Theme {
             case SPIKES -> new Cell("▲", SPIKES);
             case WALL -> new Cell("┃", PIPE);
             case TRAMPOLINE -> new Cell("◡", TRAMPOLINE);
+            case CRUMBLE -> new Cell("▔", CRUMBLE);
             case EMPTY -> new Cell(" ", BASE);
         };
     }
@@ -106,6 +108,12 @@ public final class ModernTheme implements Theme {
         cells[cells.length - 2] = new Cell(" ", face);
         cells[cells.length - 1] = new Cell("▌", end);
         return cells;
+    }
+
+    @Override
+    public Cell signLetter(char letter) {
+        return new Cell(String.valueOf(letter),
+                Style.EMPTY.fg(Color.rgb(255, 240, 200)).bg(SIGN_WOOD).bold());
     }
 
     @Override
@@ -281,6 +289,7 @@ public final class ModernTheme implements Theme {
                 new LegendEntry(new Cell("✺", BASE.fg(Color.rgb(190, 130, 255)).bold()), "star, swallows boulders"),
                 new LegendEntry(new Cell("▲", SPIKES), "spikes, deadly"),
                 new LegendEntry(new Cell("◡", TRAMPOLINE), "trampoline, bounces you"),
+                new LegendEntry(new Cell("▔", CRUMBLE), "floor, gone once crossed"),
                 new LegendEntry(new Cell("♛", EXIT), "the crown, next level"),
                 new LegendEntry(new Cell("╫", LADDER), "ladder"));
     }

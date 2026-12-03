@@ -30,6 +30,8 @@ public final class Game {
     public record Effect(EffectKind kind, int x, int y, long start) {}
 
     private final List<Effect> effects = new ArrayList<>();
+    /** Single-pass floor cells that have gone, as {x, y}; they come back when the lad does. */
+    private final List<int[]> crumbled = new ArrayList<>();
     private long levelStartTick;
     static final int TIME_BONUS_PER_SECOND = 10;
 
@@ -184,12 +186,17 @@ public final class Game {
         levelIndex = index;
         level = levels.get(index);
         tiles = level.copyTiles();
+        crumbled.clear();
         effects.clear();
         levelStartTick = ticks;
         respawn();
     }
 
     private void respawn() {
+        for (int[] c : crumbled) {
+            tiles[c[1]][c[0]] = Tile.CRUMBLE;
+        }
+        crumbled.clear();
         player.reset(level.startX(), level.startY());
         boulders.clear();
         timeLeftTicks = level.timeLimit() * TICKS_PER_SECOND;
@@ -240,7 +247,9 @@ public final class Game {
         spawnBoulders();
         if (stateTicks % PLAYER_PERIOD == 0) {
             int yBefore = player.y;
+            int xBefore = player.x;
             stepPlayer();
+            crumbleBehind(xBefore, yBefore);
             if (state != State.PLAYING) {
                 return; // the end
             }
@@ -269,6 +278,14 @@ public final class Game {
         boulders.add(new Boulder(dispenser[0], dispenser[1], launchDirection(dispenser[0], dispenser[1])));
         int interval = level.spawnInterval();
         nextSpawnTick = stateTicks + interval / 2 + random.nextInt(Math.max(1, interval));
+    }
+
+    /** A single-pass floor goes the moment the lad is no longer standing where he stood on it. */
+    private void crumbleBehind(int x, int y) {
+        if ((player.x != x || player.y != y) && tileAt(x, y + 1) == Tile.CRUMBLE) {
+            tiles[y + 1][x] = Tile.EMPTY;
+            crumbled.add(new int[] {x, y + 1});
+        }
     }
 
     private void stepPlayer() {
@@ -498,7 +515,7 @@ public final class Game {
     /** Rock and pipe walls block movement. */
     boolean isSolid(int x, int y) {
         Tile t = tileAt(x, y);
-        return t == Tile.ROCK || t == Tile.WALL;
+        return t == Tile.ROCK || t == Tile.WALL || t == Tile.CRUMBLE;
     }
 
     boolean canEnter(int x, int y) {
@@ -511,7 +528,7 @@ public final class Game {
             return false;
         }
         Tile below = tileAt(x, y + 1);
-        return below == Tile.ROCK || below == Tile.WALL || below == Tile.LADDER;
+        return below == Tile.ROCK || below == Tile.WALL || below == Tile.LADDER || below == Tile.CRUMBLE;
     }
 
     // ---------------------------------------------------------------- accessors for rendering and tests
@@ -521,6 +538,20 @@ public final class Game {
     public int levelNumber() { return loop * levels.size() + levelIndex + 1; }
     public Tile tile(int x, int y) { return tileAt(x, y); }
     public Player player() { return player; }
+    /**
+     * Which single-pass floors have gone near the lad (within {@code reach} cells, and a few rows), for telling
+     * one state of the level from another. Floors far behind are left out: counting every combination of cells
+     * walked and cells jumped over would make a level's states multiply out of control.
+     */
+    String crumbleKeyNear(int reach) {
+        java.util.TreeSet<Integer> near = new java.util.TreeSet<>();
+        for (int[] c : crumbled) {
+            if (Math.abs(c[0] - player.x) <= reach && Math.abs(c[1] - player.y) <= 4) {
+                near.add(c[1] * Level.WIDTH + c[0]);
+            }
+        }
+        return near.toString();
+    }
     public List<Boulder> boulders() { return boulders; }
     public int score() { return score; }
     public int lives() { return lives; }

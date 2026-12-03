@@ -1,0 +1,5 @@
+name: Ristretto Rush
+map: 03.txt
+time: 55
+boulders: 8
+spawn: 22

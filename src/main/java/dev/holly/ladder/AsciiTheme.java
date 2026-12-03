@@ -49,6 +49,7 @@ public final class AsciiTheme implements Theme {
             case SPIKES -> new Cell("^", GREEN);
             case WALL -> new Cell("|", GREEN);
             case TRAMPOLINE -> new Cell(".", GREEN);
+            case CRUMBLE -> new Cell("-", GREEN);
             case EMPTY -> EMPTY;
         };
     }
@@ -66,6 +67,11 @@ public final class AsciiTheme implements Theme {
             cells[i] = new Cell(String.valueOf(text.charAt(i)), GREEN);
         }
         return cells;
+    }
+
+    @Override
+    public Cell signLetter(char letter) {
+        return new Cell(String.valueOf(letter), GREEN);
     }
 
     @Override
@@ -175,9 +181,10 @@ public final class AsciiTheme implements Theme {
                 new LegendEntry(new Cell("o", GREEN), "boulder"),
                 new LegendEntry(new Cell("&", GREEN), "treasure, " + Game.TREASURE_POINTS + " points"),
                 new LegendEntry(new Cell("|", GREEN), "wall"),
-                new LegendEntry(new Cell("*", GREEN), "star, swallows boulders"),
+                new LegendEntry(new Cell("*", GREEN), "star, eats boulders"),
                 new LegendEntry(new Cell("^", GREEN), "spikes, deadly"),
                 new LegendEntry(new Cell(".", GREEN), "trampoline, bounces you"),
+                new LegendEntry(new Cell("-", GREEN), "floor, gone once crossed"),
                 new LegendEntry(new Cell("$", GREEN), "main treasure, next level"));
     }
 

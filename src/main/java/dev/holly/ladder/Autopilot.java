@@ -126,6 +126,6 @@ final class Autopilot {
     private static String key(Game g) {
         Game.Player p = g.player();
         return p.x + "," + p.y + "," + p.dir + "," + p.climbing + "," + p.wantVert + ","
-                + p.wantJump + "," + p.jumpStep + "," + p.jumpDir;
+                + p.wantJump + "," + p.jumpStep + "," + p.jumpDir + "," + g.crumbleKeyNear(2);
     }
 }

@@ -18,7 +18,7 @@ class ClickTargetTest {
     @Test
     void clickTargetsSitOnTheWordsTheyStandFor() {
         for (String style : Theme.NAMES) {
-            for (int[] size : new int[][] {{62, 24}, {64, 24}, {101, 37}}) {
+            for (int[] size : new int[][] {{80, 24}, {84, 24}, {121, 37}}) {
                 Renderer r = new Renderer(Theme.named(style));
                 Buffer buffer = Buffer.empty(new Rect(0, 0, size[0], size[1]));
                 r.draw(Frame.forTesting(buffer), new Game(Level.loadAll(), new Random(1)));
