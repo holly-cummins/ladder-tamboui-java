@@ -33,7 +33,7 @@ import java.util.Map;
  */
 public final class Level {
 
-    public static final int WIDTH = 78;
+    public static final int WIDTH = 80;
     public static final int HEIGHT = 20;
 
     private final String name;
